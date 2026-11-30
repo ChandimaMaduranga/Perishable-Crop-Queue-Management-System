@@ -5,6 +5,7 @@ pipeline {
 
     options {
         skipDefaultCheckout(true)
+        disableConcurrentBuilds()
         timestamps()
     }
 
@@ -122,6 +123,46 @@ pipeline {
                 '''
             }
         }
+
+        stage('Push Images to Docker Hub') {
+            steps {
+                withCredentials([usernamePassword(
+                    credentialsId: 'cropqueue-dockerhub',
+                    usernameVariable: 'DOCKERHUB_USER',
+                    passwordVariable: 'DOCKERHUB_TOKEN'
+                )]) {
+                    sh '''
+                        set +x
+                        set -eu
+
+                        test "$DOCKERHUB_USER" = "chandima0925"
+                        test "$(docker context show)" = "rootless"
+
+                        docker_host=$(docker context inspect rootless --format '{{.Endpoints.docker.Host}}')
+                        unset DOCKER_CONTEXT
+
+                        cfg=$(mktemp -d)
+                        trap 'rm -rf -- "$cfg"' EXIT
+
+                        printf '%s' '{"auths":{"https://index.docker.io/v1/":{}}}' > "$cfg/config.json"
+
+                        printf '%s' "$DOCKERHUB_TOKEN" | docker --config "$cfg" --host "$docker_host" login --username "$DOCKERHUB_USER" --password-stdin
+
+                        for component in backend frontend
+                        do
+                            local_image="cropqueue-$component:ci-${BUILD_NUMBER}"
+                            remote_image="$DOCKERHUB_USER/cropqueue-$component:ci-${BUILD_NUMBER}"
+
+                            docker --config "$cfg" --host "$docker_host" tag "$local_image" "$remote_image"
+                            docker --config "$cfg" --host "$docker_host" push "$remote_image"
+                        done
+
+                        echo "Docker Hub publishing completed!"
+                    '''
+                }
+            }
+        }
+
     }
 
     post {
