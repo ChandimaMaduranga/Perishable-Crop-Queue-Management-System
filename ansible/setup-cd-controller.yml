@@ -1,0 +1,99 @@
+---
+- name: Configure CropQueue Automatic CD Controller
+  hosts: cropqueue
+  become: true
+  gather_facts: false
+
+  vars:
+    deploy_dir: /opt/cropqueue
+
+  tasks:
+
+    - name: Verify current application health
+      ansible.builtin.command:
+        cmd: bash /opt/cropqueue/cd/healthcheck.sh
+      changed_when: false
+
+    - name: Copy CD controller scripts
+      ansible.builtin.copy:
+        src: "../cd/{{ item }}"
+        dest: "{{ deploy_dir }}/cd/{{ item }}"
+        owner: root
+        group: root
+        mode: '0750'
+      loop:
+        - healthcheck.sh
+        - deploy.sh
+        - init-release.sh
+        - backup-db.sh
+        - release.sh
+        - fetch-release.sh
+        - check-build.sh
+        - auto-deploy.sh
+        - retention.py
+
+    - name: Initialize current build number
+      ansible.builtin.shell:
+        cmd: |
+          set -eu
+
+          test -s .release.env
+          test ! -e .pending-build
+
+          for component in backend frontend
+          do
+              test "$(docker inspect \
+                --format '{% raw %}{{.Config.Image}}{% endraw %}' \
+                "cropqueue-$component")" = \
+                "chandima0925/cropqueue-$component:ci-15"
+          done
+
+          umask 077
+          printf '15\n' > .current-build
+        chdir: "{{ deploy_dir }}"
+        executable: /bin/bash
+        creates: "{{ deploy_dir }}/.current-build"
+
+    - name: Install systemd service and timer
+      ansible.builtin.copy:
+        src: "../cd/{{ item }}"
+        dest: "/etc/systemd/system/{{ item }}"
+        owner: root
+        group: root
+        mode: '0644'
+      loop:
+        - cropqueue-cd.service
+        - cropqueue-cd.timer
+
+    - name: Validate systemd configuration
+      ansible.builtin.command:
+        cmd: >-
+          systemd-analyze verify
+          /etc/systemd/system/cropqueue-cd.service
+          /etc/systemd/system/cropqueue-cd.timer
+      changed_when: false
+
+    - name: Reload systemd configuration
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+
+    - name: Keep automatic CD disabled during setup
+      ansible.builtin.systemd_service:
+        name: cropqueue-cd.timer
+        enabled: false
+        state: stopped
+
+    - name: Verify current build number
+      ansible.builtin.command:
+        cmd: cat /opt/cropqueue/.current-build
+      register: current_build
+      changed_when: false
+
+    - name: Display current build
+      ansible.builtin.debug:
+        var: current_build.stdout
+
+    - name: Confirm application remains healthy
+      ansible.builtin.command:
+        cmd: bash /opt/cropqueue/cd/healthcheck.sh
+      changed_when: false

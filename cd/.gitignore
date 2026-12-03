@@ -1,0 +1,15 @@
+*.key
+*.pem
+*.sig
+.release.env
+.candidate.*
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Deployment state and backups
+.current-build
+.pending-build
+.release.*
+*.sql.gz

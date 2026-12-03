@@ -15,7 +15,10 @@ const authorize = require(
 const router = express.Router();
 
 
-// PUBLIC
+// All crop endpoints require authentication
+router.use(authenticate);
+
+// Authenticated read access
 router.get(
   "/",
   cropController.getAllCrops
@@ -35,7 +38,6 @@ router.get(
 // FARM MANAGER / ADMIN
 router.post(
   "/",
-  authenticate,
   authorize(
     "ADMIN",
     "FARM_MANAGER"
@@ -45,7 +47,6 @@ router.post(
 
 router.put(
   "/:id",
-  authenticate,
   authorize(
     "ADMIN",
     "FARM_MANAGER"
@@ -55,7 +56,6 @@ router.put(
 
 router.delete(
   "/:id",
-  authenticate,
   authorize(
     "ADMIN",
     "FARM_MANAGER"

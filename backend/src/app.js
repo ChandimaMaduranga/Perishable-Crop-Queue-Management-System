@@ -1,5 +1,6 @@
 const express = require("express");
 const cors = require("cors");
+const pool = require("./config/db");
 
 const cropRoutes = require("./routes/cropRoutes");
 
@@ -28,11 +29,24 @@ app.get("/", (req, res) => {
   });
 });
 
-app.get("/api/health", (req, res) => {
-  res.json({
-    success: true,
-    status: "OK",
-  });
+app.get("/api/health", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+
+  try {
+    await pool.execute("SELECT 1");
+
+    return res.status(200).json({
+      success: true,
+      status: "OK",
+      database: "OK",
+    });
+  } catch (error) {
+    return res.status(503).json({
+      success: false,
+      status: "UNAVAILABLE",
+      database: "UNAVAILABLE",
+    });
+  }
 });
 
 

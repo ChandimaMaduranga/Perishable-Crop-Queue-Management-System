@@ -1,0 +1,53 @@
+---
+- name: Prepare CropQueue HTTPS
+  hosts: cropqueue
+  become: true
+
+  tasks:
+    - name: Create HTTPS directory
+      ansible.builtin.file:
+        path: /opt/cropqueue/https
+        state: directory
+        owner: root
+        group: root
+        mode: '0750'
+
+    - name: Install HTTPS configuration
+      ansible.builtin.copy:
+        src: "../https/{{ item }}"
+        dest: "/opt/cropqueue/https/{{ item }}"
+        owner: root
+        group: root
+        mode: '0640'
+      loop:
+        - Caddyfile
+        - docker-compose.yml
+
+    - name: Configure current public IP
+      ansible.builtin.copy:
+        content: "CROPQUEUE_HOST={{ ansible_host }}\n"
+        dest: /opt/cropqueue/https/.env
+        owner: root
+        group: root
+        mode: '0600'
+
+    - name: Validate Compose configuration
+      ansible.builtin.command:
+        cmd: docker compose config --quiet
+        chdir: /opt/cropqueue/https
+      changed_when: false
+
+    - name: Download pinned Caddy image
+      ansible.builtin.command:
+        cmd: docker compose pull
+        chdir: /opt/cropqueue/https
+      register: caddy_pull
+      changed_when: "'Downloaded newer image' in caddy_pull.stdout"
+
+    - name: Confirm HTTPS is not running
+      ansible.builtin.command:
+        cmd: docker compose ps --status running -q
+        chdir: /opt/cropqueue/https
+      register: https_running
+      changed_when: false
+      failed_when: https_running.stdout | trim | length > 0

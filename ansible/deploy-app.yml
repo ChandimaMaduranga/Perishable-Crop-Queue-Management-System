@@ -1,0 +1,116 @@
+---
+- name: Deploy CropQueue Application
+  hosts: cropqueue
+  become: true
+  gather_facts: false
+
+  vars:
+    deploy_dir: /opt/cropqueue
+
+  tasks:
+
+    - name: Check for existing CD release state
+      ansible.builtin.stat:
+        path: "{{ deploy_dir }}/{{ item }}"
+      loop:
+        - .release.env
+        - .current-build
+        - .pending-build
+      register: cd_state
+
+    - name: Prevent initial deployment on CD-managed server
+      ansible.builtin.fail:
+        msg: "CD-managed server detected. Use the CD workflow instead of deploy-app.yml."
+      loop: "{{ cd_state.results }}"
+      when: item.stat.exists
+
+    - name: Create database directory
+      ansible.builtin.file:
+        path: "{{ deploy_dir }}/database"
+        state: directory
+        owner: root
+        group: root
+        mode: '0750'
+
+    - name: Copy cloud Docker Compose file
+      ansible.builtin.copy:
+        src: ../docker-compose.cloud.yml
+        dest: "{{ deploy_dir }}/docker-compose.yml"
+        owner: root
+        group: root
+        mode: '0640'
+
+    - name: Copy database initialization schema
+      ansible.builtin.copy:
+        src: ../database/schema.sql
+        dest: "{{ deploy_dir }}/database/schema.sql"
+        owner: root
+        group: root
+        mode: '0644'
+
+    - name: Generate secure deployment secrets once
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -c
+          - |
+            import os
+            import secrets
+
+            path = "/opt/cropqueue/.env.deploy"
+
+            values = {
+                "MYSQL_ROOT_PASSWORD": secrets.token_hex(32),
+                "MYSQL_PASSWORD": secrets.token_hex(32),
+                "JWT_SECRET": secrets.token_hex(48)
+            }
+
+            fd = os.open(
+                path,
+                os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+                0o600
+            )
+
+            with os.fdopen(fd, "w") as f:
+                for key, value in values.items():
+                    f.write(f"{key}={value}\n")
+        creates: "{{ deploy_dir }}/.env.deploy"
+      no_log: true
+
+    - name: Validate Docker Compose configuration
+      ansible.builtin.command:
+        cmd: docker compose --env-file .env.deploy config --quiet
+        chdir: "{{ deploy_dir }}"
+      changed_when: false
+
+    - name: Pull deployment images
+      ansible.builtin.command:
+        cmd: docker compose --env-file .env.deploy pull
+        chdir: "{{ deploy_dir }}"
+
+    - name: Start CropQueue containers
+      ansible.builtin.command:
+        cmd: >-
+          docker compose --env-file .env.deploy
+          up -d --wait --wait-timeout 300
+        chdir: "{{ deploy_dir }}"
+
+    - name: Verify running containers
+      ansible.builtin.command:
+        cmd: docker compose --env-file .env.deploy ps
+        chdir: "{{ deploy_dir }}"
+      register: container_status
+      changed_when: false
+
+    - name: Display container status
+      ansible.builtin.debug:
+        var: container_status.stdout_lines
+
+    - name: Verify frontend HTTP response
+      ansible.builtin.uri:
+        url: http://127.0.0.1:8081
+        status_code: 200
+      register: frontend_check
+      until: frontend_check.status == 200
+      retries: 10
+      delay: 5

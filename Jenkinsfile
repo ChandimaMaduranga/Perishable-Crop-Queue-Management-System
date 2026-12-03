@@ -124,12 +124,15 @@ pipeline {
             }
         }
 
-        stage('Push Images to Docker Hub') {
+        stage('Push Images and Signed Release') {
             steps {
                 withCredentials([usernamePassword(
                     credentialsId: 'cropqueue-dockerhub',
                     usernameVariable: 'DOCKERHUB_USER',
                     passwordVariable: 'DOCKERHUB_TOKEN'
+                ), file(
+                    credentialsId: 'cropqueue-release-signing-key',
+                    variable: 'RELEASE_SIGNING_KEY'
                 )]) {
                     sh '''
                         set +x
@@ -137,6 +140,12 @@ pipeline {
 
                         test "$DOCKERHUB_USER" = "chandima0925"
                         test "$(docker context show)" = "rootless"
+
+                        command -v openssl > /dev/null
+                        test -s "$RELEASE_SIGNING_KEY"
+
+                        bash -n cd/release.sh
+                        bash -n cd/publish-release.sh
 
                         docker_host=$(docker context inspect rootless --format '{{.Endpoints.docker.Host}}')
                         unset DOCKER_CONTEXT
@@ -157,7 +166,11 @@ pipeline {
                             docker --config "$cfg" --host "$docker_host" push "$remote_image"
                         done
 
-                        echo "Docker Hub publishing completed!"
+                        echo "Application images published."
+
+                        bash cd/publish-release.sh "$docker_host" "$cfg" "$RELEASE_SIGNING_KEY" "$BUILD_NUMBER"
+
+                        echo "Signed release published successfully."
                     '''
                 }
             }

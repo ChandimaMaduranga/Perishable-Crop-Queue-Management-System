@@ -6,6 +6,12 @@ const dashboardController = require(
 
 const router = express.Router();
 
+const authenticate = require(
+  "../middleware/authenticate"
+);
+
+router.use(authenticate);
+
 router.get("/", dashboardController.getDashboard);
 
 module.exports = router;
