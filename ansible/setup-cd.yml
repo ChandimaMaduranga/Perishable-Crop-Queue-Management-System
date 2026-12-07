@@ -1,0 +1,78 @@
+---
+- name: Configure CropQueue Cloud CD
+  hosts: cropqueue
+  become: true
+  gather_facts: false
+
+  vars:
+    deploy_dir: /opt/cropqueue
+
+  tasks:
+
+    - name: Create CD directory
+      ansible.builtin.file:
+        path: "{{ deploy_dir }}/cd"
+        state: directory
+        owner: root
+        group: root
+        mode: '0750'
+
+    - name: Copy CD scripts
+      ansible.builtin.copy:
+        src: "../cd/{{ item }}"
+        dest: "{{ deploy_dir }}/cd/{{ item }}"
+        owner: root
+        group: root
+        mode: '0750'
+      loop:
+        - healthcheck.sh
+        - deploy.sh
+        - init-release.sh
+
+    - name: Verify existing application health
+      ansible.builtin.command:
+        cmd: bash /opt/cropqueue/cd/healthcheck.sh
+      changed_when: false
+
+    - name: Initialize current release digests
+      ansible.builtin.command:
+        cmd: bash /opt/cropqueue/cd/init-release.sh
+        creates: /opt/cropqueue/.release.env
+
+    - name: Copy dynamic Cloud Compose configuration
+      ansible.builtin.copy:
+        src: ../docker-compose.cloud.yml
+        dest: "{{ deploy_dir }}/docker-compose.yml"
+        owner: root
+        group: root
+        mode: '0640'
+
+    - name: Validate release configuration
+      ansible.builtin.command:
+        cmd: >-
+          docker compose
+          --env-file .env.deploy
+          --env-file .release.env
+          config --quiet
+        chdir: "{{ deploy_dir }}"
+      changed_when: false
+
+    - name: Verify selected image versions
+      ansible.builtin.command:
+        cmd: >-
+          docker compose
+          --env-file .env.deploy
+          --env-file .release.env
+          config --images
+        chdir: "{{ deploy_dir }}"
+      register: release_images
+      changed_when: false
+
+    - name: Display selected images
+      ansible.builtin.debug:
+        var: release_images.stdout_lines
+
+    - name: Confirm application remains healthy
+      ansible.builtin.command:
+        cmd: bash /opt/cropqueue/cd/healthcheck.sh
+      changed_when: false

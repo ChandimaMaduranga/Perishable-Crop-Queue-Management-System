@@ -1,0 +1,23 @@
+{
+    default_sni {$CROPQUEUE_HOST}
+}
+
+{$CROPQUEUE_HOST} {
+    tls {
+        issuer acme {
+            dir https://acme-v02.api.letsencrypt.org/directory
+            profile shortlived
+        }
+    }
+
+    encode gzip zstd
+
+    header {
+        X-Content-Type-Options nosniff
+        X-Frame-Options DENY
+        Referrer-Policy strict-origin-when-cross-origin
+        -Server
+    }
+
+    reverse_proxy 127.0.0.1:8081
+}

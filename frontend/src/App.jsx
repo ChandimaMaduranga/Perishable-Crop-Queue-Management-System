@@ -18,9 +18,21 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         <Route element={<Layout />}>
-          <Route index element={<Dashboard />} />
-          <Route path="crops" element={<CropBatches />} />
-          <Route path="distribution" element={<DistributionQueue />} />
+          <Route index element={
+              <ProtectedRoute>
+                <Dashboard />
+              </ProtectedRoute>
+            } />
+          <Route path="crops" element={
+              <ProtectedRoute>
+                <CropBatches />
+              </ProtectedRoute>
+            } />
+          <Route path="distribution" element={
+              <ProtectedRoute>
+                <DistributionQueue />
+              </ProtectedRoute>
+            } />
           <Route path="about" element={<About />} />
           <Route path="login" element={<Login />} />
           <Route path="register" element={<Register />} />

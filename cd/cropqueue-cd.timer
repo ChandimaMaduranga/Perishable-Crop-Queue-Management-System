@@ -1,0 +1,11 @@
+[Unit]
+Description=Check for new CropQueue releases
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=5min
+AccuracySec=10s
+Unit=cropqueue-cd.service
+
+[Install]
+WantedBy=timers.target
