@@ -72,7 +72,7 @@ export default function Layout() {
             />
             <span>
               <strong>
-                Crop<span>Queue</span>
+                Chan<span>dima</span>
               </strong>
               <small>Harvest smarter. Waste less.</small>
             </span>
