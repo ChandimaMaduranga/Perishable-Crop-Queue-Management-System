@@ -1,3 +1,7 @@
+{
+    default_sni {$CROPQUEUE_HOST}
+}
+
 {$CROPQUEUE_HOST} {
     tls {
         issuer acme {
