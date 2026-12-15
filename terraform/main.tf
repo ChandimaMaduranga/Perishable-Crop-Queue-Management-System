@@ -34,6 +34,11 @@ data "aws_ami" "ubuntu" {
 resource "aws_key_pair" "cropqueue" {
   key_name   = "cropqueue-key"
   public_key = file(pathexpand(var.public_key_path))
+
+  lifecycle {
+    prevent_destroy = true
+    ignore_changes  = [public_key]
+  }
 }
 
 resource "aws_security_group" "cropqueue" {
