@@ -9,9 +9,6 @@ pipeline {
         timestamps()
     }
 
-    triggers {
-        pollSCM('H/2 * * * *')
-    }
 
     environment {
         AWS_PROFILE = 'cropqueue'
