@@ -34,3 +34,9 @@ variable "enable_public_https" {
   type        = bool
   default     = false
 }
+
+variable "additional_ssh_cidrs" {
+  description = "Additional trusted SSH networks"
+  type        = list(string)
+  default     = []
+}

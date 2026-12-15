@@ -1,0 +1,78 @@
+---
+- name: Deploy CropQueue through Jenkins
+  hosts: all
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Verify current application
+      ansible.builtin.command:
+        cmd: bash /opt/cropqueue/cd/healthcheck.sh
+      changed_when: false
+
+    - block:
+        - name: Stop previous automatic deployment timer
+          ansible.builtin.systemd_service:
+            name: cropqueue-cd.timer
+            state: stopped
+
+        - name: Wait for previous deployment to finish
+          ansible.builtin.shell: |
+            state=$(systemctl show cropqueue-cd.service \
+              --property=ActiveState --value)
+            test "$state" = inactive
+          register: cd_status
+          until: cd_status.rc == 0
+          retries: 60
+          delay: 5
+          changed_when: false
+
+        - name: Check unfinished deployment
+          ansible.builtin.stat:
+            path: /opt/cropqueue/.pending-build
+          register: pending
+
+        - name: Prevent overlapping deployment
+          ansible.builtin.assert:
+            that:
+              - not pending.stat.exists
+            fail_msg: Previous deployment requires recovery.
+
+        - name: Backup existing database
+          ansible.builtin.command:
+            cmd: bash /opt/cropqueue/cd/backup-db.sh
+
+        - name: Deploy new application images
+          ansible.builtin.command:
+            argv:
+              - bash
+              - /opt/cropqueue/cd/deploy.sh
+              - "{{ backend_image }}"
+              - "{{ frontend_image }}"
+
+        - name: Verify deployed application
+          ansible.builtin.command:
+            cmd: bash /opt/cropqueue/cd/healthcheck.sh
+          changed_when: false
+
+        - name: Disable old automatic CD timer
+          ansible.builtin.systemd_service:
+            name: cropqueue-cd.timer
+            enabled: false
+            state: stopped
+
+      rescue:
+        - name: Check application health after failure
+          ansible.builtin.command:
+            cmd: bash /opt/cropqueue/cd/healthcheck.sh
+          changed_when: false
+
+        - name: Restore previous automatic CD timer
+          ansible.builtin.systemd_service:
+            name: cropqueue-cd.timer
+            enabled: true
+            state: started
+
+        - name: Report deployment failure
+          ansible.builtin.fail:
+            msg: Jenkins deployment failed.
