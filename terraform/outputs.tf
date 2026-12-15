@@ -5,7 +5,7 @@ output "instance_id" {
 
 output "public_ip" {
   description = "CropQueue server public IPv4"
-  value       = aws_instance.cropqueue.public_ip
+  value       = aws_eip.cropqueue.public_ip
 }
 
 output "ssh_user" {
